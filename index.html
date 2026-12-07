@@ -142,14 +142,65 @@
         </div>
 
         <!-- PESTAÑA 2: MATRIZ DEL MES -->
-        <div id="view-auditoria" class="hidden p-6 space-y-6">
-            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div id="view-auditoria" class="hidden p-6 space-y-4">
+            <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-gray-50 p-4 rounded-xl border border-gray-200">
                 <div>
-                    <h2 class="text-lg font-bold text-gray-800">Matriz de Cumplimiento (Mes en Curso)</h2>
+                    <h2 class="text-lg font-bold text-gray-800">Matriz de Cumplimiento Mensual</h2>
+                    <p id="resumenMatrizMes" class="text-xs text-gray-600 font-medium mt-0.5">Cargando historial...</p>
                 </div>
-                <button onclick="exportarReporte()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-bold shadow-sm btn-click flex items-center">
-                    <i class="fa-solid fa-file-excel mr-2"></i> Exportar a Excel
-                </button>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="flex items-center bg-white border border-gray-300 rounded-lg shadow-sm overflow-hidden">
+                        <button onclick="cambiarMesMatriz(-1)" class="px-3 py-2 text-gray-700 hover:bg-gray-100 text-xs font-bold btn-click" title="Mes anterior">
+                            <i class="fa-solid fa-chevron-left"></i>
+                        </button>
+                        <select id="selectMesMatriz" onchange="generarMatrizMes()" class="px-2.5 py-2 text-xs sm:text-sm font-bold text-gray-800 bg-white border-l border-gray-200 focus:outline-none cursor-pointer">
+                            <option value="01">Enero</option>
+                            <option value="02">Febrero</option>
+                            <option value="03">Marzo</option>
+                            <option value="04">Abril</option>
+                            <option value="05">Mayo</option>
+                            <option value="06">Junio</option>
+                            <option value="07">Julio</option>
+                            <option value="08">Agosto</option>
+                            <option value="09">Septiembre</option>
+                            <option value="10">Octubre</option>
+                            <option value="11">Noviembre</option>
+                            <option value="12">Diciembre</option>
+                        </select>
+                        <select id="selectAnioMatriz" onchange="generarMatrizMes()" class="px-2.5 py-2 text-xs sm:text-sm font-bold text-gray-800 bg-white border-x border-gray-200 focus:outline-none cursor-pointer">
+                            <option value="2025">2025</option>
+                            <option value="2026">2026</option>
+                            <option value="2027">2027</option>
+                        </select>
+                        <button onclick="cambiarMesMatriz(1)" class="px-3 py-2 text-gray-700 hover:bg-gray-100 text-xs font-bold btn-click" title="Mes siguiente">
+                            <i class="fa-solid fa-chevron-right"></i>
+                        </button>
+                    </div>
+
+                    <button onclick="irMesActualMatriz()" class="bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 px-3 py-2 rounded-lg text-xs font-bold shadow-sm btn-click">
+                        Mes Actual
+                    </button>
+
+                    <button onclick="exportarReporte()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-bold shadow-sm btn-click flex items-center">
+                        <i class="fa-solid fa-file-excel mr-2"></i> Descargar Excel del Mes
+                    </button>
+                </div>
+            </div>
+
+            <!-- Accesos rápidos a meses que tienen datos cargados -->
+            <div id="pillsMesesHistorial" class="flex flex-wrap items-center gap-2 text-xs"></div>
+
+            <div class="flex flex-col sm:flex-row gap-3 items-center justify-between">
+                <div class="flex gap-2 w-full sm:w-auto">
+                    <select id="filtroLineaMatriz" onchange="generarMatrizMes()" class="border border-gray-300 rounded-lg p-2 text-xs font-bold text-gray-700 bg-white shadow-sm">
+                        <option value="TODAS">Todas las líneas</option>
+                        <option value="CRONOS">Solo Cronos</option>
+                        <option value="KP1">Solo KP1</option>
+                    </select>
+                    <input type="text" id="filtroTextoMatriz" onkeyup="generarMatrizMes()" placeholder="🔍 Filtrar máquina o actividad..." class="border border-gray-300 rounded-lg p-2 text-xs w-full sm:w-64 shadow-sm focus:ring-2 focus:ring-blue-500">
+                </div>
+                <span class="text-xs text-gray-500"><i class="fa-solid fa-circle-info text-blue-500 mr-1"></i> Pasá el cursor sobre cada tilde verde para ver la fecha exacta.</span>
             </div>
             
             <div class="overflow-auto border rounded-xl max-h-[550px] shadow-sm border-gray-200 relative">
@@ -196,6 +247,7 @@
                 <h3 class="font-bold text-gray-800 text-base flex items-center">
                     <i class="fa-solid fa-clock-rotate-left mr-2 text-indigo-600"></i> Carga Manual (Registro Histórico)
                 </h3>
+                <p class="text-xs text-gray-500">Podés cargar limpiezas de hoy o de meses anteriores; se suman al historial sin borrar las demás fechas.</p>
                 <div class="flex flex-col sm:flex-row gap-2">
                     <div class="relative w-full">
                         <input type="text" id="inputManualTask" list="listaTareasDatalist" placeholder="🔍 Tipeá o seleccioná máquina/actividad..." class="border border-gray-300 rounded-lg p-2 text-sm w-full shadow-sm bg-white focus:ring-2 focus:ring-blue-500">
@@ -240,7 +292,9 @@
 
         let baseTareas = [];
         let reglasGrupos = [];
-        let historialLT = {}; 
+        let historialLT = {};         
+        let historialCompleto = {};   
+        let registroFechas = {};      
         let reprogramadasLT = {};
         let ajustesDiarios = {}; 
         let planesGuardados = {}; 
@@ -251,8 +305,39 @@
         let currentTab = 'dashboard';
 
         const diasSemana = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+        const mesesNombre = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
         const diasMapa = {"1": "Lunes", "2": "Martes", "3": "Miércoles", "4": "Jueves", "5": "Viernes"};
 
+        function getFechaHoy() {
+            let tzoffset = (new Date()).getTimezoneOffset() * 60000;
+            return (new Date(Date.now() - tzoffset)).toISOString().split('T')[0];
+        }
+
+        function setMesAnioMatriz(ymStr) {
+            let [y, m] = ymStr.split('-');
+            let selAnio = document.getElementById('selectAnioMatriz');
+            let selMes = document.getElementById('selectMesMatriz');
+            if (selAnio) {
+                if (!Array.from(selAnio.options).some(o => o.value === y)) {
+                    let opt = document.createElement('option');
+                    opt.value = y;
+                    opt.text = y;
+                    selAnio.appendChild(opt);
+                }
+                selAnio.value = y;
+            }
+            if (selMes) selMes.value = m;
+        }
+
+        function getMesAnioMatriz() {
+            let hoyYM = getFechaHoy().slice(0, 7);
+            let y = document.getElementById('selectAnioMatriz')?.value || hoyYM.slice(0, 4);
+            let m = document.getElementById('selectMesMatriz')?.value || hoyYM.slice(5, 7);
+            return `${y}-${m}`;
+        }
+
+        // Inicializar con el mes y año actual
+        setMesAnioMatriz(getFechaHoy().slice(0, 7));
         renderizarBotonesDias();
 
         function limpiarTexto(str) {
@@ -270,6 +355,38 @@
             return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]/g, '_').toLowerCase();
         }
 
+        function reconstruirRegistroFechas() {
+            registroFechas = {};
+            const allIds = new Set([...Object.keys(historialLT), ...Object.keys(historialCompleto)]);
+            allIds.forEach(id => {
+                const fechas = new Set();
+                if (historialLT[id]) fechas.add(historialLT[id]);
+                if (historialCompleto[id]) {
+                    Object.keys(historialCompleto[id]).forEach(f => {
+                        if (historialCompleto[id][f]) fechas.add(f);
+                    });
+                }
+                if (fechas.size > 0) {
+                    registroFechas[id] = fechas;
+                    const ordenadas = Array.from(fechas).sort();
+                    historialLT[id] = ordenadas[ordenadas.length - 1];
+                }
+            });
+        }
+
+        function tareaRealizadaEnFecha(taskId, fechaStr) {
+            if (registroFechas[taskId] && registroFechas[taskId].has(fechaStr)) return true;
+            return historialLT[taskId] === fechaStr;
+        }
+
+        function obtenerUltimaFechaTarea(taskId) {
+            if (registroFechas[taskId] && registroFechas[taskId].size > 0) {
+                const arr = Array.from(registroFechas[taskId]).sort();
+                return arr[arr.length - 1];
+            }
+            return historialLT[taskId] || null;
+        }
+
         function diffDiasStr(fechaA, fechaB) {
             let [y1, m1, d1] = fechaA.split('-').map(Number);
             let [y2, m2, d2] = fechaB.split('-').map(Number);
@@ -284,7 +401,6 @@
             return diasSemana[dt.getDay()];
         }
 
-        // Devuelve las fechas de otros días donde esta tarea ya está incluida en un plan guardado
         function obtenerFechasPlanificadasOtrosDias(taskId, fechaExcluir) {
             let fechas = [];
             for (let fecha in planesGuardados) {
@@ -306,6 +422,9 @@
             }));
             
             historialLT = data.historialLT || {};
+            historialCompleto = data.historialCompleto || {};
+            reconstruirRegistroFechas();
+
             reprogramadasLT = data.reprogramadasLT || {};
             ajustesDiarios = data.ajustesDiarios || {};
             planesGuardados = data.planesGuardados || {};
@@ -376,8 +495,17 @@
             let encontrada = baseTareas.find(t => `${t.linea} | ${t.maquina} - ${t.actividad}` === val || t.maquina.toLowerCase().includes(val.toLowerCase()));
             if (!encontrada) return alert("No se encontró una tarea que coincida con lo tipeado.");
 
-            db.ref('lt_data/historialLT/' + encontrada.id).set(fecha).then(() => {
-                db.ref('lt_data/reprogramadasLT/' + encontrada.id).remove(); 
+            if (!historialCompleto[encontrada.id]) historialCompleto[encontrada.id] = {};
+            historialCompleto[encontrada.id][fecha] = true;
+            reconstruirRegistroFechas();
+
+            const nuevaUltima = obtenerUltimaFechaTarea(encontrada.id);
+            const updates = {};
+            updates[`historialCompleto/${encontrada.id}/${fecha}`] = true;
+            updates[`historialLT/${encontrada.id}`] = nuevaUltima;
+            updates[`reprogramadasLT/${encontrada.id}`] = null;
+
+            db.ref('lt_data').update(updates).then(() => {
                 document.getElementById('inputManualTask').value = '';
                 let msg = document.getElementById('msgManual');
                 msg.classList.remove('hidden'); setTimeout(() => msg.classList.add('hidden'), 3000);
@@ -389,651 +517,9 @@
             document.getElementById('labelMezcla').innerText = `${val}% Cronos / ${100 - val}% KP1`;
         }
 
-        function getFechaHoy() {
-            let tzoffset = (new Date()).getTimezoneOffset() * 60000;
-            return (new Date(Date.now() - tzoffset)).toISOString().split('T')[0];
-        }
-
         function renderizarBotonesDias() {
             let hoyStr = getFechaHoy();
             let [y, m, d] = hoyStr.split('-');
             let hoyObj = new Date(y, m-1, d);
             let diaActual = hoyObj.getDay(); 
-            let diff = hoyObj.getDate() - diaActual + (diaActual === 0 ? -6 : 1);
-            let lunes = new Date(hoyObj.setDate(diff));
-
-            let html = "";
-            for(let i = 0; i < 5; i++) {
-                let iterDate = new Date(lunes);
-                iterDate.setDate(lunes.getDate() + i);
-                let dateStr = iterDate.toISOString().split('T')[0];
-                let btnClass = (dateStr === fechaSimulada) ? 'day-active' : 'day-inactive';
-                let indicator = (dateStr === hoyStr) ? ' (Hoy)' : '';
-                let lockIcon = planesGuardados[dateStr] ? '<i class="fa-solid fa-lock text-xs mr-1.5 opacity-80"></i>' : '';
-                html += `<button onclick="seleccionarDia('${dateStr}')" class="px-4 py-2 text-sm rounded-lg border ${btnClass} shadow-sm transition btn-click whitespace-nowrap font-medium inline-flex items-center">${lockIcon}${diasSemana[iterDate.getDay()]}${indicator}</button>`;
-            }
-            let contenedor = document.getElementById('botonesDias');
-            if(contenedor) contenedor.innerHTML = html;
-            recalcularPlan();
-        }
-
-        function seleccionarDia(dateStr) { 
-            fechaSimulada = dateStr; 
-            renderizarBotonesDias(); 
-        }
-
-        function congelarPlan() {
-            if (planActualVista.length === 0) return alert("No hay tareas en el plan para guardar.");
-            let planObj = {};
-            planActualVista.forEach(t => planObj[t.id] = true);
-            planesGuardados[fechaSimulada] = planObj;
-            renderizarBotonesDias();
-            db.ref('lt_data/planesGuardados/' + fechaSimulada).set(planObj);
-        }
-
-        function descongelarPlan() {
-            delete planesGuardados[fechaSimulada];
-            renderizarBotonesDias();
-            db.ref('lt_data/planesGuardados/' + fechaSimulada).remove();
-        }
-
-        function restablecerSugerido() {
-            if (ajustesDiarios[fechaSimulada]) {
-                delete ajustesDiarios[fechaSimulada];
-            }
-            db.ref('lt_data/ajustesDiarios/' + fechaSimulada).remove().then(() => {
-                animarRecalculo();
-            });
-        }
-
-        let fileInput = document.getElementById('fileImport');
-        if(fileInput) {
-            fileInput.addEventListener('change', function(e) {
-                let file = e.target.files[0];
-                if(!file) return;
-                let reader = new FileReader();
-                reader.onload = function(ev) {
-                    let wb = XLSX.read(new Uint8Array(ev.target.result), {type: 'array', cellDates: true});
-                    let sheet = wb.Sheets[wb.SheetNames[0]];
-                    let json = XLSX.utils.sheet_to_json(sheet, {header: 1});
-                    if(json.length < 3) return;
-
-                    let headerRow = 1;
-                    let headers = json[headerRow].map(h => limpiarTexto(String(h || "")).toLowerCase());
-                    let cLin = headers.findIndex(h => h.includes('linea') || h.includes('línea'));
-                    let cMaq = headers.findIndex(h => h.includes('zona') || h.includes('maquina'));
-                    let cAct = headers.findIndex(h => h.includes('actividad') || h.includes('tarea'));
-                    let cDur = headers.findIndex(h => h.includes('tiempo') || h.includes('hs'));
-                    let cFre = headers.findIndex(h => h.includes('frecuencia') || h.includes('frec'));
-                    
-                    let nuevasTareas = [];
-                    let nuevoHistorial = { ...historialLT };
-
-                    function parseExcelDateEx(excelDate) {
-                        if(!excelDate) return null;
-                        if(excelDate instanceof Date) {
-                            let y = excelDate.getFullYear();
-                            let m = String(excelDate.getMonth() + 1).padStart(2, '0');
-                            let d = String(excelDate.getDate()).padStart(2, '0');
-                            return `${y}-${m}-${d}`;
-                        }
-                        if(typeof excelDate === 'number') {
-                            let jsDate = new Date(Math.round((excelDate - 25569) * 86400 * 1000));
-                            jsDate.setMinutes(jsDate.getMinutes() + jsDate.getTimezoneOffset());
-                            let y = jsDate.getFullYear();
-                            let m = String(jsDate.getMonth() + 1).padStart(2, '0');
-                            let d = String(jsDate.getDate()).padStart(2, '0');
-                            return `${y}-${m}-${d}`;
-                        }
-                        if(typeof excelDate === 'string') {
-                            let match = excelDate.match(/(\d{4})-(\d{2})-(\d{2})/);
-                            if(match) return match[0];
-                        }
-                        return null;
-                    }
-
-                    for(let i = headerRow + 1; i < json.length; i++) { 
-                        if(!json[i] || json[i].length === 0) continue; 
-                        let valLinea = limpiarTexto(String(json[i][cLin] || ""));
-                        if(!valLinea || valLinea.toLowerCase() === 'linea') continue;
-
-                        let maquina = limpiarTexto(String(json[i][cMaq] || "-"));
-                        let actividad = limpiarTexto(String(json[i][cAct] || "-"));
-                        let idFijo = generarIdTarea(valLinea, maquina, actividad);
-                        let durStr = String(json[i][cDur] || '0.5').replace(',','.');
-                        
-                        nuevasTareas.push({
-                            id: idFijo, linea: valLinea, maquina: maquina, actividad: actividad, 
-                            duracion: parseFloat(durStr) || 0.5, frecuencia: parseInt(json[i][cFre]) || 7 
-                        });
-
-                        let ultimaFechaValida = null;
-                        let maxCols = Math.max(json[0].length, json[i].length);
-                        
-                        for (let col = maxCols - 1; col > cFre; col--) {
-                            let celdaEstado = limpiarTexto(String(json[i][col] || "")).toLowerCase();
-                            if (celdaEstado === 'realizado' || celdaEstado === 'ok' || celdaEstado === 'hecho' || celdaEstado === 'x') {
-                                for (let c = col; c >= cFre; c--) { 
-                                    for (let r = headerRow; r >= 0; r--) { 
-                                        if (json[r] && json[r][c]) {
-                                            let parsed = parseExcelDateEx(json[r][c]);
-                                            if (parsed) { ultimaFechaValida = parsed; break; }
-                                        }
-                                    }
-                                    if (ultimaFechaValida) break;
-                                }
-                                if (ultimaFechaValida) break; 
-                            }
-                        }
-                        if (ultimaFechaValida) {
-                            nuevoHistorial[idFijo] = ultimaFechaValida;
-                            delete reprogramadasLT[idFijo];
-                        } else {
-                            delete nuevoHistorial[idFijo];
-                        }
-                    }
-                    document.getElementById('statusImport').classList.remove('hidden');
-                    db.ref('lt_data/baseTareas').set(nuevasTareas);
-                    db.ref('lt_data/historialLT').set(nuevoHistorial).then(() => {
-                        setTimeout(() => { document.getElementById('statusImport').classList.add('hidden'); switchTab('dashboard'); }, 2000);
-                    });
-                };
-                reader.readAsArrayBuffer(file);
-            });
-        }
-
-        function animarRecalculo() {
-            let tbody = document.getElementById('tablaTareas');
-            if(tbody) tbody.style.opacity = '0.5';
-            setTimeout(() => {
-                recalcularPlan();
-                if(tbody) tbody.style.opacity = '1';
-            }, 150); 
-        }
-
-        function recalcularPlan() {
-            let tbody = document.getElementById('tablaTareas');
-            let lblHoras = document.getElementById('horasUsadas');
-            let pCongelado = document.getElementById('panelCongelado');
-            let pControles = document.getElementById('panelControles');
-            let btnCompletarTodo = document.getElementById('btnCompletarTodo');
-
-            if(!tbody) return;
-            if(!baseTareas || baseTareas.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="4" class="p-6 text-center text-gray-500">Sin datos. Subí tu Excel.</td></tr>';
-                if (btnCompletarTodo) btnCompletarTodo.classList.add('hidden');
-                return;
-            }
-
-            let capHoras = parseFloat(document.getElementById('inputHoras').value) || 8.3;
-            let pctCronos = parseInt(document.getElementById('sliderMezcla').value);
-            let maxCronos = capHoras * (pctCronos / 100);
-            let maxKP1 = capHoras * ((100 - pctCronos) / 100);
-
-            let [y, m, d] = fechaSimulada.split('-');
-            let diaSemanaSimulado = new Date(y, m-1, d).getDay();
-
-            let tareasEvaluadas = baseTareas.map(t => {
-                let ultVez = historialLT[t.id];
-                let movidaPara = reprogramadasLT[t.id];
-                let fechasPlanificadas = obtenerFechasPlanificadasOtrosDias(t.id, fechaSimulada);
-
-                // Fecha efectiva más reciente entre ejecución real y planes guardados previos o iguales a fechaSimulada
-                let refUltima = ultVez || null;
-                fechasPlanificadas.forEach(fPlan => {
-                    if (fPlan <= fechaSimulada && (!refUltima || fPlan > refUltima)) {
-                        refUltima = fPlan;
-                    }
-                });
-
-                let diasPasados = refUltima ? diffDiasStr(fechaSimulada, refUltima) : 999;
-                let tocaHoy = (movidaPara === fechaSimulada) || (diasPasados >= t.frecuencia);
-                if (refUltima && refUltima >= fechaSimulada) tocaHoy = false;
-
-                // Si ya está comprometida en otro día planificado de esta semana y no volvió a vencer, no la sugerimos de nuevo
-                let yaPlanificadaOtroDia = fechasPlanificadas.some(fPlan => Math.abs(diffDiasStr(fechaSimulada, fPlan)) < t.frecuencia);
-                if (yaPlanificadaOtroDia && movidaPara !== fechaSimulada) {
-                    tocaHoy = false;
-                }
-
-                let descGrupo = (t.maquina + " " + t.actividad).toUpperCase();
-                let matchG = descGrupo.match(/\(M\d+\)/);
-                let autoGrupoId = matchG ? matchG[0].replace(/[\(\)]/g, '') : null; 
-                let esAGVKP1 = descGrupo.includes("AGV") && t.linea.toUpperCase().includes("KP1");
-
-                return { 
-                    ...t, 
-                    diasPasados, 
-                    tocaHoy, 
-                    esRepro: (movidaPara === fechaSimulada), 
-                    esProd: esAGVKP1, 
-                    grupoId: autoGrupoId, 
-                    esFijadaHoy: false,
-                    yaPlanificadaOtroDia,
-                    fechasPlanificadas
-                };
-            });
-
-            for(let regla of reglasGrupos) {
-                if(!regla || !regla.keyword) continue;
-                
-                let keywords = regla.keyword.toUpperCase().split(',').map(k => k.trim()).filter(k => k !== '');
-                let diaRequerido = regla.diaSemana !== "" ? parseInt(regla.diaSemana) : null;
-                
-                let filtradas = tareasEvaluadas.filter(t => {
-                    let desc = (t.maquina + " " + t.actividad).toUpperCase();
-                    return keywords.some(k => desc.includes(k));
-                });
-
-                if(filtradas.length === 0) continue;
-
-                let diaValido = (diaRequerido === null) || (diaSemanaSimulado === diaRequerido);
-                
-                filtradas.forEach(t => {
-                    t.grupoId = regla.keyword;
-                    if(regla.esProd) t.esProd = true;
-                    if(!diaValido) t.tocaHoy = false;
-                });
-
-                if(diaValido && filtradas.some(t => t.tocaHoy && !t.yaPlanificadaOtroDia)) {
-                    filtradas.forEach(t => {
-                        if (!t.yaPlanificadaOtroDia) {
-                            t.tocaHoy = true; 
-                            t.esFijadaHoy = true; 
-                        }
-                    });
-                }
-            }
-
-            let statsGrupo = {};
-            tareasEvaluadas.forEach(t => {
-                if(t.grupoId && !t.esProd) {
-                    if(!statsGrupo[t.grupoId]) statsGrupo[t.grupoId] = { maxDias: -1, tocaHoy: false, duracionSum: 0, bloqueadoPorOtroDia: false };
-                    if(!t.yaPlanificadaOtroDia && t.diasPasados > statsGrupo[t.grupoId].maxDias) {
-                        statsGrupo[t.grupoId].maxDias = t.diasPasados;
-                    }
-                    if((t.tocaHoy || t.esFijadaHoy) && !t.yaPlanificadaOtroDia) statsGrupo[t.grupoId].tocaHoy = true;
-                    if(t.yaPlanificadaOtroDia) statsGrupo[t.grupoId].bloqueadoPorOtroDia = true;
-                    statsGrupo[t.grupoId].duracionSum += t.duracion;
-                }
-            });
-
-            tareasEvaluadas.forEach(t => {
-                if(t.grupoId && !t.esProd) {
-                    if(statsGrupo[t.grupoId].maxDias >= 0) t.diasPasados = statsGrupo[t.grupoId].maxDias;
-                    if (statsGrupo[t.grupoId].tocaHoy && !t.yaPlanificadaOtroDia) { 
-                        t.tocaHoy = true; 
-                        t.esFijadaHoy = true; 
-                    }
-                }
-            });
-
-            let planCongelado = planesGuardados[fechaSimulada];
-            planActualVista = [];
-            bancoActualVista = [];
-            let hTotal = 0;
-
-            if (planCongelado) {
-                pCongelado.classList.remove('hidden');
-                pControles.classList.add('hidden');
-                document.getElementById('seccionBanco').classList.add('hidden');
-
-                planActualVista = tareasEvaluadas.filter(t => planCongelado[t.id]);
-                planActualVista.forEach(t => { if(!t.esProd) hTotal += t.duracion; });
-
-            } else {
-                pCongelado.classList.add('hidden');
-                pControles.classList.remove('hidden');
-                document.getElementById('seccionBanco').classList.remove('hidden');
-
-                let ajustesHoy = ajustesDiarios[fechaSimulada] || {};
-                let disponibles = [...tareasEvaluadas];
-
-                disponibles.sort((a, b) => {
-                    if(a.esProd && !b.esProd) return -1; if(!a.esProd && b.esProd) return 1;
-                    if(a.tocaHoy && !b.tocaHoy) return -1; if(!a.tocaHoy && b.tocaHoy) return 1;
-                    let ratioA = a.diasPasados / a.frecuencia; let ratioB = b.diasPasados / b.frecuencia;
-                    return ratioB - ratioA; 
-                });
-
-                let sugSet = new Set();
-                let gruposAceptados = new Set();
-                let gruposRechazados = new Set();
-                let hC = 0, hK = 0, hSugSum = 0;
-
-                for(let t of disponibles) {
-                    let estadoAjuste = ajustesHoy[t.id];
-                    if (t.grupoId && ajustesHoy['GRP_' + t.grupoId]) {
-                        estadoAjuste = ajustesHoy['GRP_' + t.grupoId];
-                    }
-
-                    if (estadoAjuste === 'sacada') continue; 
-
-                    // Si fue agregada manualmente por el usuario hoy, entra siempre
-                    if (estadoAjuste === 'agregada') {
-                        sugSet.add(t.id);
-                        if (!t.esProd) {
-                            let esCronosMan = t.linea.toUpperCase().includes('CRONOS');
-                            if (esCronosMan) hC += t.duracion; else hK += t.duracion;
-                            hSugSum += t.duracion;
-                        }
-                        continue;
-                    }
-
-                    // Si ya está guardada en el plan de otro día de la semana, no la sugerimos automáticamente
-                    if (t.yaPlanificadaOtroDia) continue;
-
-                    let esCronos = t.linea.toUpperCase().includes('CRONOS');
-                    if (esCronos && pctCronos === 0) continue;
-                    if (!esCronos && pctCronos === 100) continue;
-
-                    if (t.esProd) {
-                        if (t.tocaHoy) sugSet.add(t.id);
-                        continue;
-                    }
-
-                    let entra = false;
-                    if (t.grupoId) {
-                        if (gruposRechazados.has(t.grupoId) || statsGrupo[t.grupoId].bloqueadoPorOtroDia) continue;
-                        if (gruposAceptados.has(t.grupoId)) {
-                            entra = true;
-                        } else {
-                            let durG = statsGrupo[t.grupoId].duracionSum;
-                            if (hSugSum === 0 || hSugSum + durG <= capHoras + 0.5) {
-                                if (esCronos && hC + durG > maxCronos + 0.5) { gruposRechazados.add(t.grupoId); continue; }
-                                if (!esCronos && hK + durG > maxKP1 + 0.5) { gruposRechazados.add(t.grupoId); continue; }
-                                gruposAceptados.add(t.grupoId);
-                                entra = true;
-                            } else {
-                                gruposRechazados.add(t.grupoId);
-                            }
-                        }
-                    } else {
-                        if (hSugSum + t.duracion <= capHoras + 0.5) {
-                            if (esCronos && hC + t.duracion > maxCronos + 0.5) continue;
-                            if (!esCronos && hK + t.duracion > maxKP1 + 0.5) continue;
-                            entra = true;
-                        }
-                    }
-
-                    if (entra) {
-                        sugSet.add(t.id);
-                        if (esCronos) hC += t.duracion; else hK += t.duracion;
-                        hSugSum += t.duracion;
-                    }
-                }
-
-                tareasEvaluadas.forEach(t => {
-                    let estadoAjuste = ajustesHoy[t.id];
-                    if (t.grupoId && ajustesHoy['GRP_' + t.grupoId]) estadoAjuste = ajustesHoy['GRP_' + t.grupoId];
-
-                    let estaEnPlan = sugSet.has(t.id);
-                    if (estadoAjuste === 'sacada') estaEnPlan = false;
-                    if (estadoAjuste === 'agregada') estaEnPlan = true;
-
-                    if (estaEnPlan) {
-                        planActualVista.push(t);
-                        if(!t.esProd) hTotal += t.duracion;
-                    } else {
-                        bancoActualVista.push(t);
-                    }
-                });
-            }
-
-            if (lblHoras) {
-                let colorClass = hTotal > capHoras ? 'bg-red-100 text-red-700 border-red-300' : 'bg-emerald-100 text-emerald-800 border-emerald-300';
-                lblHoras.className = `ml-3 text-xs font-bold px-3 py-1 rounded-full border ${colorClass}`;
-                lblHoras.innerHTML = `Consumo: ${hTotal.toFixed(1)} / ${capHoras} hs`;
-            }
-
-            let hayPendientesEnPlan = planActualVista.some(t => historialLT[t.id] !== fechaSimulada);
-            if (btnCompletarTodo) {
-                btnCompletarTodo.classList.toggle('hidden', !hayPendientesEnPlan || planActualVista.length === 0);
-            }
-
-            tbody.innerHTML = '';
-            if(planActualVista.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="4" class="p-6 text-center text-gray-500 font-bold">Plan vacío. Sumá tareas desde el Banco de Pendientes.</td></tr>';
-            } else {
-                planActualVista.forEach(t => {
-                    let badgeLinea = t.linea.toUpperCase().includes('KP1') ? 'bg-indigo-100 text-indigo-800 border-indigo-200' : 'bg-blue-100 text-blue-800 border-blue-200';
-                    let durVisual = t.esProd ? `<span class="text-emerald-600 font-bold">0 hs (Prod)</span>` : `${t.duracion} hs`;
-                    
-                    let btnSacarText = t.grupoId ? `<i class="fa-solid fa-xmark mr-1"></i> Sacar Grupo` : `<i class="fa-solid fa-xmark mr-1"></i> Sacar`;
-
-                    let btnCumplida = `<button onclick="marcarCumplida('${t.id}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1.5 rounded-md text-xs font-bold btn-click shadow-sm"><i class="fa-solid fa-check mr-1"></i> Cumplida</button>`;
-                    let btnSacar = planCongelado ? '' : `<button onclick="sacarDelPlan('${t.id}', '${t.grupoId || ''}')" class="bg-red-100 hover:bg-red-200 text-red-700 border border-red-300 px-2.5 py-1.5 rounded-md text-xs font-bold btn-click shadow-sm">${btnSacarText}</button>`;
-                    let botones = `${btnCumplida} ${btnSacar}`;
-
-                    if (historialLT[t.id] === fechaSimulada) {
-                        botones = `
-                            <span class="text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full text-xs font-bold border border-emerald-200 inline-flex items-center">
-                                <i class="fa-solid fa-check mr-1"></i> Realizada
-                            </span>
-                            <button onclick="desmarcarCumplida('${t.id}')" class="text-gray-400 hover:text-red-600 px-2 py-1 rounded text-xs font-medium transition" title="Deshacer cumplimiento">
-                                <i class="fa-solid fa-rotate-left"></i>
-                            </button>`;
-                    }
-
-                    tbody.innerHTML += `
-                        <tr class="hover:bg-gray-50 border-b border-gray-100">
-                            <td class="p-3 font-medium text-gray-800">${t.maquina}<br><span class="text-xs text-gray-500 font-normal">${t.actividad}</span></td>
-                            <td class="p-3"><span class="px-2.5 py-1 rounded-md text-xs font-bold border ${badgeLinea}">${t.linea}</span></td>
-                            <td class="p-3 text-gray-700 font-medium">${durVisual}</td>
-                            <td class="p-3 text-right space-x-1 whitespace-nowrap">${botones}</td>
-                        </tr>`;
-                });
-            }
-
-            renderizarBanco();
-        }
-
-        function renderizarBanco() {
-            let tbody = document.getElementById('tablaBanco');
-            if(!tbody) return;
-
-            let filtro = (document.getElementById('filtroBanco')?.value || "").toLowerCase();
-            
-            let filtrados = bancoActualVista.filter(t => 
-                t.maquina.toLowerCase().includes(filtro) || 
-                t.actividad.toLowerCase().includes(filtro) || 
-                t.linea.toLowerCase().includes(filtro)
-            );
-
-            // Las ya planificadas en otro día van al final para priorizar lo que realmente falta asignar
-            filtrados.sort((a, b) => {
-                if (a.yaPlanificadaOtroDia && !b.yaPlanificadaOtroDia) return 1;
-                if (!a.yaPlanificadaOtroDia && b.yaPlanificadaOtroDia) return -1;
-                let atrasoA = a.diasPasados - a.frecuencia;
-                let atrasoB = b.diasPasados - b.frecuencia;
-                return atrasoB - atrasoA;
-            });
-
-            tbody.innerHTML = '';
-            if(filtrados.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="5" class="p-6 text-center text-gray-500 font-medium">No hay tareas pendientes en el banco que coincidan con la búsqueda.</td></tr>';
-                return;
-            }
-
-            filtrados.forEach(t => {
-                let badgeLinea = t.linea.toUpperCase().includes('KP1') ? 'bg-indigo-100 text-indigo-800 border-indigo-200' : 'bg-blue-100 text-blue-800 border-blue-200';
-                let durVisual = t.esProd ? `<span class="text-emerald-600 font-bold">0 hs (Prod)</span>` : `${t.duracion} hs`;
-
-                let estadoTag = '';
-                let diasAtraso = t.diasPasados - t.frecuencia;
-                if (t.yaPlanificadaOtroDia) {
-                    let diasTexto = t.fechasPlanificadas.map(nombreDiaCorto).join(', ');
-                    estadoTag = `<span class="bg-blue-100 text-blue-800 border border-blue-200 text-xs px-2.5 py-1 rounded-full font-bold"><i class="fa-solid fa-calendar-day mr-1"></i> Planificada (${diasTexto})</span>`;
-                } else if (diasAtraso > 0) {
-                    estadoTag = `<span class="bg-red-100 text-red-800 border border-red-200 text-xs px-2.5 py-1 rounded-full font-bold"><i class="fa-solid fa-triangle-exclamation mr-1"></i> Atrasada (${diasAtraso}d)</span>`;
-                } else if (t.tocaHoy) {
-                    estadoTag = `<span class="bg-amber-100 text-amber-800 border border-amber-200 text-xs px-2.5 py-1 rounded-full font-bold"><i class="fa-solid fa-clock mr-1"></i> Toca Hoy</span>`;
-                } else {
-                    estadoTag = `<span class="bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs px-2.5 py-1 rounded-full font-bold"><i class="fa-solid fa-calendar-check mr-1"></i> Al día</span>`;
-                }
-
-                let btnSumarText = t.grupoId ? `<i class="fa-solid fa-plus mr-1"></i> Sumar Grupo` : `<i class="fa-solid fa-plus mr-1"></i> Sumar`;
-
-                tbody.innerHTML += `
-                    <tr class="hover:bg-gray-50 border-b border-gray-100 ${t.yaPlanificadaOtroDia ? 'opacity-70 bg-gray-50/50' : ''}">
-                        <td class="p-3">${estadoTag}</td>
-                        <td class="p-3 font-medium text-gray-800">${t.maquina}<br><span class="text-xs text-gray-500 font-normal">${t.actividad}</span></td>
-                        <td class="p-3"><span class="px-2.5 py-1 rounded-md text-xs font-bold border ${badgeLinea}">${t.linea}</span></td>
-                        <td class="p-3 text-gray-700 font-medium">${durVisual}</td>
-                        <td class="p-3 text-right">
-                            <button onclick="sumarAlPlan('${t.id}', '${t.grupoId || ''}')" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-md text-xs font-bold btn-click shadow-sm">
-                                ${btnSumarText}
-                            </button>
-                        </td>
-                    </tr>`;
-            });
-        }
-
-        function sacarDelPlan(id, grupoId) {
-            if (!ajustesDiarios[fechaSimulada]) ajustesDiarios[fechaSimulada] = {};
-            ajustesDiarios[fechaSimulada][id] = 'sacada';
-            
-            if (grupoId && grupoId !== 'null' && grupoId !== 'undefined') {
-                ajustesDiarios[fechaSimulada]['GRP_' + grupoId] = 'sacada';
-            }
-            
-            db.ref(`lt_data/ajustesDiarios/${fechaSimulada}`).set(ajustesDiarios[fechaSimulada]).then(() => animarRecalculo());
-        }
-
-        function sumarAlPlan(id, grupoId) {
-            if (!ajustesDiarios[fechaSimulada]) ajustesDiarios[fechaSimulada] = {};
-            ajustesDiarios[fechaSimulada][id] = 'agregada';
-            
-            if (grupoId && grupoId !== 'null' && grupoId !== 'undefined') {
-                ajustesDiarios[fechaSimulada]['GRP_' + grupoId] = 'agregada';
-            }
-            
-            db.ref(`lt_data/ajustesDiarios/${fechaSimulada}`).set(ajustesDiarios[fechaSimulada]).then(() => animarRecalculo());
-        }
-
-        function copiarParteDiario(btn) {
-            let txt = "Línea\tMáquina\tActividad\n"; 
-            planActualVista.forEach(t => { txt += `${t.linea}\t${t.maquina}\t"${t.actividad}"\n`; });
-            navigator.clipboard.writeText(txt).then(() => {
-                let ot = btn.innerHTML; btn.innerHTML = `<i class="fa-solid fa-check mr-1"></i> ¡Copiado!`;
-                setTimeout(() => { btn.innerHTML = ot; }, 2000);
-            });
-        }
-
-        function marcarCumplida(id) {
-            historialLT[id] = fechaSimulada;
-            delete reprogramadasLT[id];
-            recalcularPlan();
-            db.ref('lt_data/historialLT/' + id).set(fechaSimulada);
-            db.ref('lt_data/reprogramadasLT/' + id).remove();
-        }
-
-        function desmarcarCumplida(id) {
-            delete historialLT[id];
-            recalcularPlan();
-            db.ref('lt_data/historialLT/' + id).remove();
-        }
-
-        function marcarTodoCumplido() {
-            let updatesHistorial = {};
-            planActualVista.forEach(t => {
-                if (historialLT[t.id] !== fechaSimulada) {
-                    historialLT[t.id] = fechaSimulada;
-                    delete reprogramadasLT[t.id];
-                    updatesHistorial[t.id] = fechaSimulada;
-                    db.ref('lt_data/reprogramadasLT/' + t.id).remove();
-                }
-            });
-            if (Object.keys(updatesHistorial).length > 0) {
-                recalcularPlan();
-                db.ref('lt_data/historialLT').update(updatesHistorial);
-            }
-        }
-
-        function generarMatrizMes() {
-            let tbody = document.getElementById('tablaAuditoria');
-            if(!tbody || !baseTareas.length) return;
-            let [y, m] = getFechaHoy().split('-'); 
-            let dias = new Date(y, m, 0).getDate(); 
-            
-            let th = `<tr class="bg-gray-100 border-b border-gray-200">
-                <th class="p-3 border-r border-gray-200 sticky-corner text-gray-700 font-bold w-64 shadow-sm">Línea | Máquina</th>`;
-            for(let i=1; i<=dias; i++) th += `<th class="p-2 border-r border-gray-200 text-center text-xs font-bold sticky-header text-gray-700 w-10">${i}</th>`;
-            document.getElementById('headAuditoria').innerHTML = th + "</tr>";
-            
-            let tb = '';
-            baseTareas.forEach(t => {
-                tb += `<tr class="hover:bg-gray-50 border-b border-gray-100">
-                    <td class="p-2.5 border-r border-gray-200 sticky-col text-xs shadow-sm font-medium"><span class="text-blue-700 font-bold">${t.linea}</span> | ${t.maquina}</td>`;
-                for(let i=1; i<=dias; i++) {
-                    let dStr = `${y}-${m}-${String(i).padStart(2,'0')}`;
-                    let ok = (historialLT[t.id] === dStr) ? '<i class="fa-solid fa-check text-emerald-600 font-bold text-sm"></i>' : '';
-                    tb += `<td class="p-1 border-r border-gray-100 text-center align-middle">${ok}</td>`;
-                }
-                tb += `</tr>`;
-            });
-            tbody.innerHTML = tb;
-        }
-
-        function exportarReporte() {
-            if (!baseTareas.length) return alert("No hay datos para exportar.");
-            let [y, m] = getFechaHoy().split('-');
-            let dias = new Date(y, m, 0).getDate();
-
-            let filas = baseTareas.map(t => {
-                let row = {
-                    "Línea": t.linea,
-                    "Máquina": t.maquina,
-                    "Actividad": t.actividad,
-                    "Duración (hs)": t.duracion,
-                    "Frecuencia (días)": t.frecuencia,
-                    "Última Ejecución": historialLT[t.id] || "-"
-                };
-                for (let i = 1; i <= dias; i++) {
-                    let dStr = `${y}-${m}-${String(i).padStart(2, '0')}`;
-                    row[String(i)] = (historialLT[t.id] === dStr) ? "X" : "";
-                }
-                return row;
-            });
-
-            let ws = XLSX.utils.json_to_sheet(filas);
-            let wb = XLSX.utils.book_new();
-            XLSX.utils.book_append_sheet(wb, ws, `Matriz_${y}_${m}`);
-            XLSX.writeFile(wb, `Matriz_Cumplimiento_LT_${y}-${m}.xlsx`);
-        }
-
-        function agregarGrupo() {
-            let txt = limpiarTexto(document.getElementById('nuevoGrupo').value);
-            let dia = document.getElementById('diaGrupo').value;
-            let esProd = document.getElementById('checkProduccion').checked;
-            
-            if(txt) {
-                let nuevasReglas = [...reglasGrupos, { keyword: txt, diaSemana: dia, esProd: esProd }];
-                db.ref('lt_data/reglasGrupos').set(nuevasReglas);
-                document.getElementById('nuevoGrupo').value = ''; 
-                document.getElementById('checkProduccion').checked = false;
-            }
-        }
-
-        function eliminarGrupo(idx) {
-            let nuevasReglas = [...reglasGrupos]; 
-            nuevasReglas.splice(idx, 1);
-            db.ref('lt_data/reglasGrupos').set(nuevasReglas);
-        }
-
-        function renderizarGrupos() {
-            let lista = document.getElementById('listaGrupos');
-            if(!lista) return;
-            lista.innerHTML = reglasGrupos.map((g, i) => {
-                if(!g || !g.keyword) return ''; 
-                let infoDia = g.diaSemana ? `<span class="bg-purple-100 text-purple-800 text-xs px-2 py-0.5 rounded-md font-bold ml-2">Forzado: ${diasMapa[g.diaSemana]}</span>` : `<span class="bg-gray-100 text-gray-600 text-xs px-2 py-0.5 rounded-md ml-2">Agrupado (Sin día fijo)</span>`;
-                let infoProd = g.esProd ? `<span class="bg-emerald-100 text-emerald-800 text-xs px-2 py-0.5 rounded-md font-bold ml-2"><i class="fa-solid fa-bolt mr-1"></i> Prod</span>` : ``;
-                return `<li class="flex items-center p-2.5 bg-gray-50 border border-gray-200 rounded-lg w-fit mb-2 shadow-sm">
-                    <span class="font-medium text-gray-800">Regla: "${g.keyword}"</span> ${infoDia} ${infoProd}
-                    <button onclick="eliminarGrupo(${i})" class="text-red-600 hover:text-red-800 font-bold ml-4 text-sm btn-click"><i class="fa-solid fa-trash"></i></button>
-                </li>`;
-            }).join('');
-        }
-    </script>
-</body>
-</html>
+            let diff = hoyObj.getDate() - diaActual + (diaActual === 0 ? -6 :
