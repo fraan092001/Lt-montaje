@@ -81,7 +81,7 @@
                 <div class="flex flex-col sm:flex-row justify-between items-start sm:items-end mb-3 gap-2">
                     <div>
                         <h3 class="font-bold text-gray-800 text-lg inline-block">Plan del Día</h3>
-                        <span id="horasUsadas" class="ml-3 text-xs font-bold text-gray-700 bg-gray-200 px-3 py-1 rounded-full border">Cargando...</span>
+                        <span id="horasUsadas" class="ml-3 text-xs font-bold text-gray-700 bg-gray-200 px-3 py-1 rounded-full border">0.0 / 8.3 hs</span>
                     </div>
                     <div class="flex flex-wrap gap-2">
                         <button id="btnCompletarTodo" onclick="marcarTodoCumplido()" class="hidden bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-bold shadow-sm btn-click transition flex items-center">
@@ -103,7 +103,7 @@
                             </tr>
                         </thead>
                         <tbody id="tablaTareas" class="divide-y divide-gray-200 bg-white fade-in">
-                            <tr><td colspan="4" class="p-8 text-center text-gray-500"><i class="fa-solid fa-spinner fa-spin mr-2"></i> Sincronizando...</td></tr>
+                            <tr><td colspan="4" class="p-8 text-center text-gray-500"><i class="fa-solid fa-spinner fa-spin mr-2"></i> Iniciando...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -146,7 +146,7 @@
             <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-gray-50 p-4 rounded-xl border border-gray-200">
                 <div>
                     <h2 class="text-lg font-bold text-gray-800">Matriz de Cumplimiento Mensual</h2>
-                    <p id="resumenMatrizMes" class="text-xs text-gray-600 font-medium mt-0.5">Cargando historial...</p>
+                    <p id="resumenMatrizMes" class="text-xs text-gray-600 font-medium mt-0.5">Seleccioná un mes para ver el detalle.</p>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2">
@@ -188,7 +188,6 @@
                 </div>
             </div>
 
-            <!-- Accesos rápidos a meses que tienen datos cargados -->
             <div id="pillsMesesHistorial" class="flex flex-wrap items-center gap-2 text-xs"></div>
 
             <div class="flex flex-col sm:flex-row gap-3 items-center justify-between">
@@ -265,7 +264,7 @@
                     <i class="fa-solid fa-database mr-2 text-blue-600"></i> Base Maestra (Importar Excel)
                 </h3>
                 <div id="infoBase" class="text-sm font-medium text-gray-600 bg-gray-50 p-4 rounded-lg border mb-4">
-                    <i class="fa-solid fa-spinner fa-spin mr-2"></i> Sincronizando...
+                    Sin datos cargados todavía.
                 </div>
                 <div class="border-t pt-4">
                     <h4 class="font-bold text-gray-700 text-sm mb-1">Actualizar desde Planilla (.xlsx)</h4>
@@ -277,18 +276,7 @@
     </div>
 
     <script>
-        const firebaseConfig = {
-            apiKey: "AIzaSyDMuDQv1ciCW8iovyvsBEzKb0DloM5gZUA",
-            authDomain: "lt-stellantis-montaje.firebaseapp.com",
-            databaseURL: "https://lt-stellantis-montaje-default-rtdb.firebaseio.com",
-            projectId: "lt-stellantis-montaje",
-            storageBucket: "lt-stellantis-montaje.firebasestorage.app",
-            messagingSenderId: "887289347910",
-            appId: "1:887289347910:web:1e65a89d9d28fb241cef47"
-        };
-
-        firebase.initializeApp(firebaseConfig);
-        const db = firebase.database();
+        const LOCAL_BACKUP_KEY = 'lt_stellantis_montaje_cache_v1';
 
         let baseTareas = [];
         let reglasGrupos = [];
@@ -298,11 +286,7 @@
         let reprogramadasLT = {};
         let ajustesDiarios = {}; 
         let planesGuardados = {}; 
-        
-        let fechaSimulada = getFechaHoy(); 
-        let planActualVista = []; 
-        let bancoActualVista = [];
-        let currentTab = 'dashboard';
+        let db = null;
 
         const diasSemana = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
         const mesesNombre = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
@@ -313,32 +297,10 @@
             return (new Date(Date.now() - tzoffset)).toISOString().split('T')[0];
         }
 
-        function setMesAnioMatriz(ymStr) {
-            let [y, m] = ymStr.split('-');
-            let selAnio = document.getElementById('selectAnioMatriz');
-            let selMes = document.getElementById('selectMesMatriz');
-            if (selAnio) {
-                if (!Array.from(selAnio.options).some(o => o.value === y)) {
-                    let opt = document.createElement('option');
-                    opt.value = y;
-                    opt.text = y;
-                    selAnio.appendChild(opt);
-                }
-                selAnio.value = y;
-            }
-            if (selMes) selMes.value = m;
-        }
-
-        function getMesAnioMatriz() {
-            let hoyYM = getFechaHoy().slice(0, 7);
-            let y = document.getElementById('selectAnioMatriz')?.value || hoyYM.slice(0, 4);
-            let m = document.getElementById('selectMesMatriz')?.value || hoyYM.slice(5, 7);
-            return `${y}-${m}`;
-        }
-
-        // Inicializar con el mes y año actual
-        setMesAnioMatriz(getFechaHoy().slice(0, 7));
-        renderizarBotonesDias();
+        let fechaSimulada = getFechaHoy(); 
+        let planActualVista = []; 
+        let bancoActualVista = [];
+        let currentTab = 'dashboard';
 
         function limpiarTexto(str) {
             if (!str) return "";
@@ -353,6 +315,48 @@
         function generarIdTarea(linea, maquina, actividad) {
             let str = linea + "_" + maquina + "_" + actividad;
             return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]/g, '_').toLowerCase();
+        }
+
+        function setStatusNube(tipo, texto) {
+            let badge = document.getElementById('status-nube');
+            if (!badge) return;
+            if (tipo === 'ok') {
+                badge.className = "text-xs bg-emerald-500 text-white px-3 py-1.5 rounded-full font-bold shadow-sm flex items-center";
+                badge.innerHTML = `<i class="fa-solid fa-cloud-check mr-1.5"></i> ${texto}`;
+            } else if (tipo === 'warn') {
+                badge.className = "text-xs bg-amber-500 text-white px-3 py-1.5 rounded-full font-bold shadow-sm flex items-center";
+                badge.innerHTML = `<i class="fa-solid fa-cloud-arrow-up mr-1.5"></i> ${texto}`;
+            } else {
+                badge.className = "text-xs bg-red-600 text-white px-3 py-1.5 rounded-full font-bold shadow-sm flex items-center";
+                badge.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1.5"></i> ${texto}`;
+            }
+        }
+
+        function guardarCacheLocal() {
+            try {
+                localStorage.setItem(LOCAL_BACKUP_KEY, JSON.stringify({
+                    baseTareas,
+                    reglasGrupos,
+                    historialLT,
+                    historialCompleto,
+                    reprogramadasLT,
+                    ajustesDiarios,
+                    planesGuardados
+                }));
+            } catch (e) {}
+        }
+
+        function cargarCacheLocal() {
+            try {
+                const raw = localStorage.getItem(LOCAL_BACKUP_KEY);
+                if (!raw) return false;
+                const data = JSON.parse(raw);
+                if (data && Array.isArray(data.baseTareas) && data.baseTareas.length > 0) {
+                    aplicarDatosEnMemoria(data);
+                    return true;
+                }
+            } catch (e) {}
+            return false;
         }
 
         function reconstruirRegistroFechas() {
@@ -412,8 +416,30 @@
             return fechas.sort();
         }
 
-        db.ref('lt_data').on('value', (snapshot) => {
-            const data = snapshot.val() || {};
+        function setMesAnioMatriz(ymStr) {
+            let [y, m] = ymStr.split('-');
+            let selAnio = document.getElementById('selectAnioMatriz');
+            let selMes = document.getElementById('selectMesMatriz');
+            if (selAnio) {
+                if (!Array.from(selAnio.options).some(o => o.value === y)) {
+                    let opt = document.createElement('option');
+                    opt.value = y;
+                    opt.text = y;
+                    selAnio.appendChild(opt);
+                }
+                selAnio.value = y;
+            }
+            if (selMes) selMes.value = m;
+        }
+
+        function getMesAnioMatriz() {
+            let hoyYM = getFechaHoy().slice(0, 7);
+            let y = document.getElementById('selectAnioMatriz')?.value || hoyYM.slice(0, 4);
+            let m = document.getElementById('selectMesMatriz')?.value || hoyYM.slice(5, 7);
+            return `${y}-${m}`;
+        }
+
+        function aplicarDatosEnMemoria(data) {
             baseTareas = (data.baseTareas || []).map(t => ({
                 ...t,
                 linea: limpiarTexto(t.linea),
@@ -435,12 +461,6 @@
                 ...g,
                 keyword: limpiarTexto(g.keyword)
             }));
-            
-            let badgeNube = document.getElementById('status-nube');
-            if(badgeNube) {
-                badgeNube.className = "text-xs bg-emerald-500 text-white px-3 py-1.5 rounded-full font-bold shadow-sm flex items-center";
-                badgeNube.innerHTML = '<i class="fa-solid fa-cloud-check mr-1.5"></i> Sincronizado';
-            }
 
             let infoBase = document.getElementById('infoBase');
             if(infoBase) {
@@ -462,10 +482,61 @@
                     infoBase.className = "text-sm font-medium text-gray-700 bg-amber-50 p-4 rounded-lg border border-amber-200 mb-4";
                 }
             }
-            if(currentTab === 'dashboard') recalcularPlan();
+
+            renderizarBotonesDias();
             if(currentTab === 'auditoria') generarMatrizMes();
             if(currentTab === 'config') renderizarGrupos();
-        });
+        }
+
+        // 1) DIBUJAR INTERFAZ INMEDIATAMENTE (SIN ESPERAR A LA NUBE)
+        setMesAnioMatriz(getFechaHoy().slice(0, 7));
+        const tieneCache = cargarCacheLocal();
+        if (!tieneCache) {
+            renderizarBotonesDias();
+        }
+
+        // 2) INICIAR FIREBASE DE FORMA SEGURA CON DIAGNÓSTICO
+        let firebaseRespondio = false;
+        try {
+            if (typeof firebase === 'undefined') {
+                throw new Error('SDK de Firebase bloqueado por la red');
+            }
+            const firebaseConfig = {
+                apiKey: "AIzaSyDMuDQv1ciCW8iovyvsBEzKb0DloM5gZUA",
+                authDomain: "lt-stellantis-montaje.firebaseapp.com",
+                databaseURL: "https://lt-stellantis-montaje-default-rtdb.firebaseio.com",
+                projectId: "lt-stellantis-montaje",
+                storageBucket: "lt-stellantis-montaje.firebasestorage.app",
+                messagingSenderId: "887289347910",
+                appId: "1:887289347910:web:1e65a89d9d28fb241cef47"
+            };
+
+            if (!firebase.apps.length) {
+                firebase.initializeApp(firebaseConfig);
+            }
+            db = firebase.database();
+
+            db.ref('lt_data').on('value', (snapshot) => {
+                firebaseRespondio = true;
+                const data = snapshot.val() || {};
+                aplicarDatosEnMemoria(data);
+                guardarCacheLocal();
+                setStatusNube('ok', 'Sincronizado');
+            }, (error) => {
+                firebaseRespondio = true;
+                console.error('Error Firebase:', error);
+                setStatusNube('err', 'Error nube: ' + (error.code || 'Sin acceso'));
+            });
+
+            setTimeout(() => {
+                if (!firebaseRespondio) {
+                    setStatusNube('warn', tieneCache ? 'Sin red (Usando respaldo)' : 'Red lenta / Nube sin respuesta');
+                }
+            }, 6000);
+        } catch (err) {
+            console.error('Fallo inicializando Firebase:', err);
+            setStatusNube('err', tieneCache ? 'Modo Local (Nube bloqueada)' : 'Nube bloqueada por red');
+        }
 
         function switchTab(tab) {
             currentTab = tab;
@@ -497,19 +568,22 @@
 
             if (!historialCompleto[encontrada.id]) historialCompleto[encontrada.id] = {};
             historialCompleto[encontrada.id][fecha] = true;
+            delete reprogramadasLT[encontrada.id];
             reconstruirRegistroFechas();
+            guardarCacheLocal();
 
             const nuevaUltima = obtenerUltimaFechaTarea(encontrada.id);
-            const updates = {};
-            updates[`historialCompleto/${encontrada.id}/${fecha}`] = true;
-            updates[`historialLT/${encontrada.id}`] = nuevaUltima;
-            updates[`reprogramadasLT/${encontrada.id}`] = null;
+            document.getElementById('inputManualTask').value = '';
+            let msg = document.getElementById('msgManual');
+            msg.classList.remove('hidden'); setTimeout(() => msg.classList.add('hidden'), 3000);
 
-            db.ref('lt_data').update(updates).then(() => {
-                document.getElementById('inputManualTask').value = '';
-                let msg = document.getElementById('msgManual');
-                msg.classList.remove('hidden'); setTimeout(() => msg.classList.add('hidden'), 3000);
-            });
+            if (db) {
+                const updates = {};
+                updates[`historialCompleto/${encontrada.id}/${fecha}`] = true;
+                updates[`historialLT/${encontrada.id}`] = nuevaUltima;
+                updates[`reprogramadasLT/${encontrada.id}`] = null;
+                db.ref('lt_data').update(updates);
+            }
         }
 
         function actualizarLabelMezcla() {
@@ -519,7 +593,206 @@
 
         function renderizarBotonesDias() {
             let hoyStr = getFechaHoy();
-            let [y, m, d] = hoyStr.split('-');
-            let hoyObj = new Date(y, m-1, d);
+            let [y, m, d] = hoyStr.split('-').map(Number);
+            let hoyObj = new Date(y, m - 1, d);
             let diaActual = hoyObj.getDay(); 
-            let diff = hoyObj.getDate() - diaActual + (diaActual === 0 ? -6 :
+            let diff = hoyObj.getDate() - diaActual + (diaActual === 0 ? -6 : 1);
+            let lunes = new Date(hoyObj.setDate(diff));
+
+            let html = "";
+            for(let i = 0; i < 5; i++) {
+                let iterDate = new Date(lunes);
+                iterDate.setDate(lunes.getDate() + i);
+                let dateStr = iterDate.toISOString().split('T')[0];
+                let btnClass = (dateStr === fechaSimulada) ? 'day-active' : 'day-inactive';
+                let indicator = (dateStr === hoyStr) ? ' (Hoy)' : '';
+                let lockIcon = planesGuardados[dateStr] ? '<i class="fa-solid fa-lock text-xs mr-1.5 opacity-80"></i>' : '';
+                html += `<button onclick="seleccionarDia('${dateStr}')" class="px-4 py-2 text-sm rounded-lg border ${btnClass} shadow-sm transition btn-click whitespace-nowrap font-medium inline-flex items-center">${lockIcon}${diasSemana[iterDate.getDay()]}${indicator}</button>`;
+            }
+            let contenedor = document.getElementById('botonesDias');
+            if(contenedor) contenedor.innerHTML = html;
+            recalcularPlan();
+        }
+
+        function seleccionarDia(dateStr) { 
+            fechaSimulada = dateStr; 
+            renderizarBotonesDias(); 
+        }
+
+        function congelarPlan() {
+            if (planActualVista.length === 0) return alert("No hay tareas en el plan para guardar.");
+            let planObj = {};
+            planActualVista.forEach(t => planObj[t.id] = true);
+            planesGuardados[fechaSimulada] = planObj;
+            guardarCacheLocal();
+            renderizarBotonesDias();
+            if (db) db.ref('lt_data/planesGuardados/' + fechaSimulada).set(planObj);
+        }
+
+        function descongelarPlan() {
+            delete planesGuardados[fechaSimulada];
+            guardarCacheLocal();
+            renderizarBotonesDias();
+            if (db) db.ref('lt_data/planesGuardados/' + fechaSimulada).remove();
+        }
+
+        function restablecerSugerido() {
+            if (ajustesDiarios[fechaSimulada]) {
+                delete ajustesDiarios[fechaSimulada];
+            }
+            guardarCacheLocal();
+            animarRecalculo();
+            if (db) db.ref('lt_data/ajustesDiarios/' + fechaSimulada).remove();
+        }
+
+        let fileInput = document.getElementById('fileImport');
+        if(fileInput) {
+            fileInput.addEventListener('change', function(e) {
+                let file = e.target.files[0];
+                if(!file) return;
+                let reader = new FileReader();
+                reader.onload = function(ev) {
+                    let wb = XLSX.read(new Uint8Array(ev.target.result), {type: 'array', cellDates: true});
+                    let sheet = wb.Sheets[wb.SheetNames[0]];
+                    let json = XLSX.utils.sheet_to_json(sheet, {header: 1});
+                    if(json.length < 3) return;
+
+                    let headerRow = 1;
+                    let headers = json[headerRow].map(h => limpiarTexto(String(h || "")).toLowerCase());
+                    let cLin = headers.findIndex(h => h.includes('linea') || h.includes('línea'));
+                    let cMaq = headers.findIndex(h => h.includes('zona') || h.includes('maquina'));
+                    let cAct = headers.findIndex(h => h.includes('actividad') || h.includes('tarea'));
+                    let cDur = headers.findIndex(h => h.includes('tiempo') || h.includes('hs'));
+                    let cFre = headers.findIndex(h => h.includes('frecuencia') || h.includes('frec'));
+                    
+                    let nuevasTareas = [];
+                    let nuevoHistorial = { ...historialLT };
+                    let nuevoHistorialCompleto = JSON.parse(JSON.stringify(historialCompleto || {}));
+
+                    function parseExcelDateEx(excelDate) {
+                        if(!excelDate) return null;
+                        if(excelDate instanceof Date) {
+                            let y = excelDate.getFullYear();
+                            let m = String(excelDate.getMonth() + 1).padStart(2, '0');
+                            let d = String(excelDate.getDate()).padStart(2, '0');
+                            return `${y}-${m}-${d}`;
+                        }
+                        if(typeof excelDate === 'number') {
+                            let jsDate = new Date(Math.round((excelDate - 25569) * 86400 * 1000));
+                            jsDate.setMinutes(jsDate.getMinutes() + jsDate.getTimezoneOffset());
+                            let y = jsDate.getFullYear();
+                            let m = String(jsDate.getMonth() + 1).padStart(2, '0');
+                            let d = String(jsDate.getDate()).padStart(2, '0');
+                            return `${y}-${m}-${d}`;
+                        }
+                        if(typeof excelDate === 'string') {
+                            let match = excelDate.match(/(\d{4})-(\d{2})-(\d{2})/);
+                            if(match) return match[0];
+                        }
+                        return null;
+                    }
+
+                    for(let i = headerRow + 1; i < json.length; i++) { 
+                        if(!json[i] || json[i].length === 0) continue; 
+                        let valLinea = limpiarTexto(String(json[i][cLin] || ""));
+                        if(!valLinea || valLinea.toLowerCase() === 'linea') continue;
+
+                        let maquina = limpiarTexto(String(json[i][cMaq] || "-"));
+                        let actividad = limpiarTexto(String(json[i][cAct] || "-"));
+                        let idFijo = generarIdTarea(valLinea, maquina, actividad);
+                        let durStr = String(json[i][cDur] || '0.5').replace(',','.');
+                        
+                        nuevasTareas.push({
+                            id: idFijo, linea: valLinea, maquina: maquina, actividad: actividad, 
+                            duracion: parseFloat(durStr) || 0.5, frecuencia: parseInt(json[i][cFre]) || 7 
+                        });
+
+                        if (!nuevoHistorialCompleto[idFijo]) nuevoHistorialCompleto[idFijo] = {};
+                        let maxCols = Math.max(json[0].length, json[i].length);
+                        
+                        for (let col = cFre + 1; col < maxCols; col++) {
+                            let celdaEstado = limpiarTexto(String(json[i][col] || "")).toLowerCase();
+                            if (celdaEstado === 'realizado' || celdaEstado === 'ok' || celdaEstado === 'hecho' || celdaEstado === 'x') {
+                                let fechaCol = null;
+                                for (let c = col; c >= cFre; c--) { 
+                                    for (let r = headerRow; r >= 0; r--) { 
+                                        if (json[r] && json[r][c]) {
+                                            let parsed = parseExcelDateEx(json[r][c]);
+                                            if (parsed) { fechaCol = parsed; break; }
+                                        }
+                                    }
+                                    if (fechaCol) break;
+                                }
+                                if (fechaCol) {
+                                    nuevoHistorialCompleto[idFijo][fechaCol] = true;
+                                }
+                            }
+                        }
+
+                        const fechasTarea = Object.keys(nuevoHistorialCompleto[idFijo]).filter(f => nuevoHistorialCompleto[idFijo][f]).sort();
+                        if (fechasTarea.length > 0) {
+                            nuevoHistorial[idFijo] = fechasTarea[fechasTarea.length - 1];
+                            delete reprogramadasLT[idFijo];
+                        } else {
+                            delete nuevoHistorial[idFijo];
+                            delete nuevoHistorialCompleto[idFijo];
+                        }
+                    }
+
+                    aplicarDatosEnMemoria({
+                        baseTareas: nuevasTareas,
+                        reglasGrupos,
+                        historialLT: nuevoHistorial,
+                        historialCompleto: nuevoHistorialCompleto,
+                        reprogramadasLT,
+                        ajustesDiarios,
+                        planesGuardados
+                    });
+                    guardarCacheLocal();
+
+                    document.getElementById('statusImport').classList.remove('hidden');
+                    if (db) {
+                        db.ref('lt_data/baseTareas').set(nuevasTareas);
+                        db.ref('lt_data/historialCompleto').set(nuevoHistorialCompleto);
+                        db.ref('lt_data/historialLT').set(nuevoHistorial);
+                    }
+                    setTimeout(() => { document.getElementById('statusImport').classList.add('hidden'); switchTab('dashboard'); }, 1500);
+                };
+                reader.readAsArrayBuffer(file);
+            });
+        }
+
+        function animarRecalculo() {
+            let tbody = document.getElementById('tablaTareas');
+            if(tbody) tbody.style.opacity = '0.5';
+            setTimeout(() => {
+                recalcularPlan();
+                if(tbody) tbody.style.opacity = '1';
+            }, 150); 
+        }
+
+        function recalcularPlan() {
+            let tbody = document.getElementById('tablaTareas');
+            let tbodyBanco = document.getElementById('tablaBanco');
+            let lblHoras = document.getElementById('horasUsadas');
+            let pCongelado = document.getElementById('panelCongelado');
+            let pControles = document.getElementById('panelControles');
+            let btnCompletarTodo = document.getElementById('btnCompletarTodo');
+
+            if(!tbody) return;
+            if(!baseTareas || baseTareas.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" class="p-6 text-center text-gray-500">Sin datos cargados. Subí tu Excel en <strong>Configuración y Reglas</strong> o verificá la conexión.</td></tr>';
+                if(tbodyBanco) tbodyBanco.innerHTML = '<tr><td colspan="5" class="p-6 text-center text-gray-500">Banco vacío.</td></tr>';
+                if (btnCompletarTodo) btnCompletarTodo.classList.add('hidden');
+                return;
+            }
+
+            let capHoras = parseFloat(document.getElementById('inputHoras').value) || 8.3;
+            let pctCronos = parseInt(document.getElementById('sliderMezcla').value);
+            let maxCronos = capHoras * (pctCronos / 100);
+            let maxKP1 = capHoras * ((100 - pctCronos) / 100);
+
+            let [y, m, d] = fechaSimulada.split('-').map(Number);
+            let diaSemanaSimulado = new Date(y, m - 1, d).getDay();
+
+            let tareasEvaluadas = baseTareas.map(t => {
